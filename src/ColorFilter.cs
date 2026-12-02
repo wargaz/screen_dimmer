@@ -52,7 +52,9 @@ namespace ScreenDimmer
             effect.transform[12] = (float)(lastBrightness * blue);
             effect.transform[18] = 1f;
             effect.transform[24] = 1f;
-            return MagSetFullscreenColorEffect(ref effect);
+            bool ok = MagSetFullscreenColorEffect(ref effect);
+            Pointer.Update(lastBrightness < 1.0 || lastRed > 0.0);
+            return ok;
         }
 
         public static bool Reapply()
@@ -65,6 +67,7 @@ namespace ScreenDimmer
             if (!initialized) return;
             Apply(1.0, 0.0);
             MagUninitialize();
+            Pointer.Restore();
             initialized = false;
         }
 

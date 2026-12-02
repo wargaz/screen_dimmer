@@ -59,7 +59,6 @@ namespace ScreenDimmer
             UpdateTooltip();
             tray.Visible = true;
 
-            Gamma.Apply();
             if (!ColorFilter.Apply(Settings.Brightness / 100.0, Settings.Red / 100.0))
                 tray.ShowBalloonTip(5000, "ScreenDimmer",
                     "Could not turn on the color filter. Is Windows Magnifier running?", ToolTipIcon.Warning);
@@ -77,8 +76,7 @@ namespace ScreenDimmer
             reapplyTimer.Tick += (o, e) =>
             {
                 ColorFilter.Reapply();
-                Gamma.Apply();
-                if (reapplyTimer.Interval == 1500) reapplyTimer.Interval = 3500;
+                    if (reapplyTimer.Interval == 1500) reapplyTimer.Interval = 3500;
                 else reapplyTimer.Stop();
             };
 
@@ -91,7 +89,6 @@ namespace ScreenDimmer
         void Reapply()
         {
             ColorFilter.Reapply();
-            Gamma.Apply();
             reapplyTimer.Stop();
             reapplyTimer.Interval = 1500;
             reapplyTimer.Start();

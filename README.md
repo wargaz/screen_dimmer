@@ -35,7 +35,7 @@ The result is `bin\ScreenDimmer.exe`.
 
 - Does not work while Windows Magnifier is running.
 - Does not apply to the UAC prompt (secure desktop).
-- Sets a neutral gamma ramp so the mouse pointer gets dimmed too. This can override Windows Night light.
+- Turns on the shortest mouse pointer trails while the screen is dimmed or tinted, so the pointer gets dimmed too. It is switched back off when you exit and is never saved.
 
 ## License
 
