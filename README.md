@@ -35,7 +35,7 @@ The result is `bin\ScreenDimmer.exe`.
 
 - Does not work while Windows Magnifier is running.
 - Does not apply to the UAC prompt (secure desktop).
-- Turns on the shortest mouse pointer trails while the screen is dimmed or tinted, so the pointer gets dimmed too. It is switched back off when you exit and is never saved.
+- Changes the mouse pointer trails setting while the screen is dimmed or tinted, so the pointer gets dimmed too. No trail is drawn. The setting is put back when you exit and is never saved.
 
 ## License
 

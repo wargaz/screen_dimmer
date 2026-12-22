@@ -137,6 +137,8 @@ namespace ScreenDimmer
         {
             Settings.Brightness = bright.Value;
             Settings.Red = red.Value;
+            // Save right away, so nothing is lost if the app is killed while the panel is open.
+            Settings.Save();
             ColorFilter.Apply(bright.Value / 100.0, red.Value / 100.0);
             Invalidate(captionBright);
             Invalidate(captionRed);
