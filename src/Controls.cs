@@ -49,10 +49,28 @@ namespace ScreenDimmer
             }
         }
 
+        /// <summary>A value to show with a small tick on the track.</summary>
+        public int? Mark;
+
+        /// <summary>Changes the range and value without raising ValueChanged.</summary>
+        public void SetSilently(int min, int value)
+        {
+            minimum = min;
+            val = Math.Max(minimum, Math.Min(maximum, value));
+            Invalidate();
+        }
+
         float ThumbRadius { get { return 10f * UiScale; } }
         float TrackLeft { get { return ThumbRadius + 1; } }
         float TrackRight { get { return Width - ThumbRadius - 1; } }
-        float ThumbX { get { return TrackLeft + (TrackRight - TrackLeft) * (val - minimum) / (float)(maximum - minimum); } }
+        float ThumbX { get { return XOf(val); } }
+
+        float XOf(int value)
+        {
+            return TrackLeft + (TrackRight - TrackLeft) * (value - minimum) / (float)(maximum - minimum);
+        }
+
+        public bool Dragging { get { return dragging; } }
 
         void SetFromX(int x)
         {
@@ -130,6 +148,10 @@ namespace ScreenDimmer
                 if (TrackRight > tx) g.DrawLine(p, tx, cy, TrackRight, cy);
             using (var p = new Pen(Theme.Accent, th) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                 if (tx > TrackLeft) g.DrawLine(p, TrackLeft, cy, tx, cy);
+
+            if (Mark.HasValue && Mark > minimum && Mark < maximum)
+                using (var p = new Pen(Theme.SubText, Math.Max(1f, UiScale)))
+                    g.DrawLine(p, XOf(Mark.Value), cy + 6f * UiScale, XOf(Mark.Value), cy + 11f * UiScale);
 
             float r = ThumbRadius;
             using (var b = new SolidBrush(Theme.ThumbOuter))

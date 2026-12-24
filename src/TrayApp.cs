@@ -31,6 +31,8 @@ namespace ScreenDimmer
         readonly HotkeyWindow hotkeys;
         readonly System.Windows.Forms.Timer reapplyTimer;
         Icon icon;
+        bool restoreBacklight;
+        PowerLineStatus powerLine = SystemInformation.PowerStatus.PowerLineStatus;
 
         public TrayApp()
         {
@@ -38,6 +40,7 @@ namespace ScreenDimmer
             // First run: turn autostart on. Otherwise: update the path in case the exe was moved.
             Autostart.SyncOnStartup(firstRun);
             if (firstRun) Settings.Save();
+            Backlight.Refresh();
 
             popup = new Popup();
             popup.ValuesChanged += (o, e) => UpdateTooltip();
@@ -76,14 +79,20 @@ namespace ScreenDimmer
             reapplyTimer.Tick += (o, e) =>
             {
                 ColorFilter.Reapply();
-                    if (reapplyTimer.Interval == 1500) reapplyTimer.Interval = 3500;
-                else reapplyTimer.Stop();
+                if (restoreBacklight) Brightness.RestoreBacklight();
+                if (reapplyTimer.Interval == 1500) { reapplyTimer.Interval = 3500; return; }
+                reapplyTimer.Stop();
+                restoreBacklight = false;
             };
 
             SystemEvents.DisplaySettingsChanged += OnSystemChanged;
             SystemEvents.PowerModeChanged += OnPowerChanged;
             SystemEvents.SessionSwitch += OnSessionSwitch;
             SystemEvents.UserPreferenceChanged += OnPreferenceChanged;
+
+            Brightness.RestoreBacklight();
+            restoreBacklight = true;
+            reapplyTimer.Start();
         }
 
         void Reapply()
@@ -99,6 +108,11 @@ namespace ScreenDimmer
         void OnPowerChanged(object sender, PowerModeChangedEventArgs e)
         {
             if (e.Mode == PowerModes.Resume) Reapply();
+            PowerLineStatus now = SystemInformation.PowerStatus.PowerLineStatus;
+            if (now == powerLine) return;
+            powerLine = now;
+            restoreBacklight = true;
+            Reapply();
         }
 
         void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
@@ -113,7 +127,7 @@ namespace ScreenDimmer
 
         void UpdateTooltip()
         {
-            tray.Text = "ScreenDimmer\nBrightness " + Settings.Brightness + "%  ·  Red tint " + Settings.Red + "%";
+            tray.Text = "ScreenDimmer\nBrightness " + Brightness.Text + "  ·  Red tint " + Settings.Red + "%";
         }
 
         void UpdateIcon()
@@ -192,8 +206,10 @@ namespace ScreenDimmer
 
         // GUID_CONSOLE_DISPLAY_STATE: Data is 0 for off, 1 for on and 2 for dimmed.
         static Guid DisplayState = new Guid("6fe69556-704a-47a0-8f24-c28d936fda47");
+        // GUID_VIDEO_CURRENT_MONITOR_BRIGHTNESS: Data is the Windows brightness in percent.
+        static Guid MonitorBrightness = new Guid("8ffee2c6-2d01-46be-adb9-398addc5b4ff");
         const int WM_POWERBROADCAST = 0x0218, PBT_POWERSETTINGCHANGE = 0x8013;
-        IntPtr powerNotify;
+        IntPtr powerNotify, brightnessNotify;
         bool displayWasOff;
 
         const int WM_HOTKEY = 0x0312;
@@ -208,6 +224,7 @@ namespace ScreenDimmer
             CreateHandle(new CreateParams());
             RegisterHotKey(Handle, Id, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (uint)Keys.End);
             powerNotify = RegisterPowerSettingNotification(Handle, ref DisplayState, 0);
+            brightnessNotify = RegisterPowerSettingNotification(Handle, ref MonitorBrightness, 0);
         }
 
         protected override void WndProc(ref Message m)
@@ -216,6 +233,7 @@ namespace ScreenDimmer
             if (m.Msg == WM_POWERBROADCAST && m.WParam.ToInt32() == PBT_POWERSETTINGCHANGE && m.LParam != IntPtr.Zero)
             {
                 var setting = (POWERBROADCAST_SETTING)Marshal.PtrToStructure(m.LParam, typeof(POWERBROADCAST_SETTING));
+                if (setting.PowerSetting == MonitorBrightness) Backlight.OnReported((int)setting.Data);
                 if (setting.PowerSetting == DisplayState)
                 {
                     if (setting.Data == 0) displayWasOff = true;
@@ -233,6 +251,7 @@ namespace ScreenDimmer
         {
             UnregisterHotKey(Handle, Id);
             if (powerNotify != IntPtr.Zero) UnregisterPowerSettingNotification(powerNotify);
+            if (brightnessNotify != IntPtr.Zero) UnregisterPowerSettingNotification(brightnessNotify);
             DestroyHandle();
         }
     }

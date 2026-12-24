@@ -18,6 +18,8 @@ namespace ScreenDimmer
 
         public static int Brightness = 100;
         public static int Red = 0;
+        // Set while the brightness slider is in the part that needs the Windows brightness at 0.
+        public static bool BacklightAtZero;
 
         /// <returns>true if this is the first time the app runs.</returns>
         public static bool Load()
@@ -29,6 +31,7 @@ namespace ScreenDimmer
                     if (k == null) return !MigrateLegacy();
                     Brightness = ReadInt(k, "Brightness", 100, MinBrightness, 100);
                     Red = ReadInt(k, "Red", 0, 0, 100);
+                    BacklightAtZero = ReadInt(k, "BacklightAtZero", 0, 0, 1) == 1;
                     return false;
                 }
             }
@@ -61,6 +64,7 @@ namespace ScreenDimmer
                 {
                     k.SetValue("Brightness", Brightness, RegistryValueKind.DWord);
                     k.SetValue("Red", Red, RegistryValueKind.DWord);
+                    k.SetValue("BacklightAtZero", BacklightAtZero ? 1 : 0, RegistryValueKind.DWord);
                 }
             }
             catch { }

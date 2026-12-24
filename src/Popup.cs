@@ -40,12 +40,13 @@ namespace ScreenDimmer
 
             using (var g = CreateGraphics()) s = g.DpiX / 96f;
 
-            bright = new Slider { UiScale = s, Minimum = Settings.MinBrightness };
-            bright.Value = Settings.Brightness;
+            bright = new Slider { UiScale = s };
+            SyncBrightness();
             red = new Slider { UiScale = s };
             red.Value = Settings.Red;
-            bright.ValueChanged += OnSliderChanged;
+            bright.ValueChanged += (o, e) => { Brightness.Set(bright.Value); OnSliderChanged(o, e); };
             red.ValueChanged += OnSliderChanged;
+            Backlight.Changed += OnBacklightChanged;
 
             autostart = new ToggleSwitch { UiScale = s, Text = "Start with Windows" };
             autostart.SetSilently(Autostart.IsEnabled());
@@ -128,26 +129,40 @@ namespace ScreenDimmer
             var right = TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
 
             TextRenderer.DrawText(g, "Brightness", Font, captionBright, theme.Text, left);
-            TextRenderer.DrawText(g, bright.Value + "%", Font, captionBright, theme.SubText, right);
+            TextRenderer.DrawText(g, Brightness.Text, Font, captionBright, theme.SubText, right);
             TextRenderer.DrawText(g, "Red tint", Font, captionRed, theme.Text, left);
             TextRenderer.DrawText(g, red.Value + "%", Font, captionRed, theme.SubText, right);
         }
 
         void OnSliderChanged(object sender, EventArgs e)
         {
-            Settings.Brightness = bright.Value;
             Settings.Red = red.Value;
             // Save right away, so nothing is lost if the app is killed while the panel is open.
             Settings.Save();
-            ColorFilter.Apply(bright.Value / 100.0, red.Value / 100.0);
+            ColorFilter.Apply(Settings.Brightness / 100.0, red.Value / 100.0);
             Invalidate(captionBright);
             Invalidate(captionRed);
             if (ValuesChanged != null) ValuesChanged(this, EventArgs.Empty);
         }
 
+        // Moves the slider to the actual brightness without changing anything.
+        void SyncBrightness()
+        {
+            bright.Mark = Backlight.Supported ? 0 : (int?)null;
+            bright.SetSilently(Brightness.Minimum, Brightness.Value);
+            Invalidate(captionBright);
+        }
+
+        // The Fn keys or Windows itself changed the brightness.
+        void OnBacklightChanged()
+        {
+            if (!bright.Dragging) SyncBrightness();
+            if (ValuesChanged != null) ValuesChanged(this, EventArgs.Empty);
+        }
+
         public void ResetValues()
         {
-            bright.Value = 100;
+            bright.Value = Brightness.ResetValue;
             red.Value = 0;
             Settings.Save();
         }
@@ -165,6 +180,8 @@ namespace ScreenDimmer
         {
             ApplyTheme();
             autostart.SetSilently(Autostart.IsEnabled());
+            Backlight.Refresh();
+            SyncBrightness();
             Rectangle wa = Screen.FromPoint(Cursor.Position).WorkingArea;
             Location = new Point(wa.Right - Width - S(12), wa.Bottom - Height - S(12));
             Show();
