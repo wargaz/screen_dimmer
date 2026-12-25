@@ -9,6 +9,16 @@ A small tray app (it lives next to wifi and volume). Click the icon and a panel 
 
 There is no schedule. The values stay where you put them.
 
+## Install
+
+1. Download `ScreenDimmer.exe` from [Releases](https://github.com/wargaz/screen_dimmer/releases/latest).
+2. Put it in a folder of its own, not in Downloads. It starts with Windows from wherever it is.
+3. Start it. The exe is not code signed, so Windows SmartScreen may warn. Click "More info" and then "Run anyway". To check the file first, compare `Get-FileHash ScreenDimmer.exe` with the SHA-256 on the release page.
+
+**Update:** right click the tray icon and choose Exit, replace the exe and start it again. Your settings are kept.
+
+**Uninstall:** turn off "Start with Windows" in the panel, exit, and delete the exe. The settings are in the registry under `HKCU\Software\ScreenDimmer`.
+
 ## How it works
 
 It uses the Windows Magnification API (`MagSetFullscreenColorEffect`), which applies a color matrix to the whole screen. Brightness and tint are combined into one diagonal matrix, so the colors are really filtered instead of covered by a semi-transparent overlay.
@@ -26,10 +36,10 @@ It uses the Windows Magnification API (`MagSetFullscreenColorEffect`), which app
 No install needed. It uses the C# compiler that ships with Windows (.NET Framework 4.8):
 
 ```powershell
-.\build.ps1
+powershell -ExecutionPolicy Bypass -File build.ps1
 ```
 
-The result is `bin\ScreenDimmer.exe`.
+The result is `bin\ScreenDimmer.exe`. `test.ps1` runs the tests the same way.
 
 ## Limitations
 

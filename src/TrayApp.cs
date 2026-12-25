@@ -16,7 +16,12 @@ namespace ScreenDimmer
             bool created;
             using (var mutex = new Mutex(true, @"Local\ScreenDimmer.SingleInstance", out created))
             {
-                if (!created) return;
+                if (!created)
+                {
+                    MessageBox.Show("ScreenDimmer is already running. Its icon is in the tray, next to the clock.\n\n" +
+                        "To update, right click that icon and choose Exit, then start the new version.", "ScreenDimmer");
+                    return;
+                }
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
                 Application.Run(new TrayApp());
@@ -55,6 +60,7 @@ namespace ScreenDimmer
             menu.Items.Add(resetItem);
             menu.Items.Add(autoItem);
             menu.Items.Add(new ToolStripSeparator());
+            menu.Items.Add("Version " + Application.ProductVersion).Enabled = false;
             menu.Items.Add("Exit", null, (o, e) => ExitThread());
 
             tray = new NotifyIcon { ContextMenuStrip = menu };
