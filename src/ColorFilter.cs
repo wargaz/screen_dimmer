@@ -1,5 +1,7 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
+using System.Threading;
 
 namespace ScreenDimmer
 {
@@ -22,6 +24,12 @@ namespace ScreenDimmer
 
         [DllImport("Magnification.dll", SetLastError = true)]
         static extern bool MagSetFullscreenColorEffect(ref MAGCOLOREFFECT pEffect);
+
+        [DllImport("user32.dll")]
+        static extern int GetSystemMetrics(int index);
+
+        const int SM_SHUTTINGDOWN = 0x2000;
+        const int EaseOutMs = 400;
 
         static bool initialized;
         static double lastBrightness = 1.0;
@@ -70,10 +78,26 @@ namespace ScreenDimmer
         public static void Shutdown()
         {
             if (!initialized) return;
+            // Do not hold up Windows when it is signing out or shutting down.
+            if (active && GetSystemMetrics(SM_SHUTTINGDOWN) == 0) EaseOut();
             Apply(1.0, 0.0);
             MagUninitialize();
             Pointer.Restore();
             initialized = false;
+        }
+
+        // Brightens gradually, so that exiting does not blind. The message loop is about to end, so
+        // this waits here instead of using a timer.
+        static void EaseOut()
+        {
+            double brightness = lastBrightness, red = lastRed;
+            var clock = Stopwatch.StartNew();
+            while (clock.ElapsedMilliseconds < EaseOutMs)
+            {
+                double t = clock.ElapsedMilliseconds / (double)EaseOutMs;
+                if (!Apply(brightness + (1.0 - brightness) * t, red * (1.0 - t))) return;
+                Thread.Sleep(15);
+            }
         }
 
         static double Clamp01(double v)
