@@ -82,7 +82,7 @@ namespace ScreenDimmer
 
             int footerH = S(56);
             footer = new Rectangle(0, y, w, footerH);
-            autostart.Bounds = new Rectangle(pad, y + (footerH - S(28)) / 2, S(200), S(28));
+            autostart.Bounds = new Rectangle(pad - S(4), y + (footerH - S(28)) / 2, S(204), S(28));
             reset.Bounds = new Rectangle(w - S(12) - S(90), y + (footerH - S(32)) / 2, S(90), S(32));
 
             ClientSize = new Size(w, y + footerH);

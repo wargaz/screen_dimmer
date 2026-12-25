@@ -16,11 +16,32 @@ namespace ScreenDimmer
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
                      ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
                      ControlStyles.Selectable, true);
+            // Otherwise the second of two quick clicks is lost.
+            SetStyle(ControlStyles.StandardDoubleClick, false);
             TabStop = true;
         }
 
         protected override void OnMouseEnter(EventArgs e) { base.OnMouseEnter(e); hover = true; Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); hover = false; Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+        protected override void OnChangeUICues(UICuesEventArgs e) { base.OnChangeUICues(e); Invalidate(); }
+
+        // Control raises Click for every mouse button. The keyboard sends no MouseEventArgs.
+        protected static bool IsOtherButton(EventArgs e)
+        {
+            var m = e as MouseEventArgs;
+            return m != null && m.Button != MouseButtons.Left;
+        }
+
+        // Shows which control has the focus, but only once the keyboard is being used.
+        protected void DrawFocus(Graphics g)
+        {
+            if (!Focused || !ShowFocusCues) return;
+            using (var path = Theme.RoundedRect(new RectangleF(0, 0, Width - 1, Height - 1), 4 * UiScale))
+            using (var p = new Pen(Theme.Text, Math.Max(1f, UiScale)) { Alignment = PenAlignment.Inset })
+                g.DrawPath(p, path);
+        }
     }
 
     // Windows 11 style slider.
@@ -28,6 +49,7 @@ namespace ScreenDimmer
     {
         int val, minimum, maximum = 100;
         bool dragging;
+        int wheel;
         public event EventHandler ValueChanged;
 
         public int Minimum
@@ -45,6 +67,7 @@ namespace ScreenDimmer
                 if (v == val) return;
                 val = v;
                 Invalidate();
+                AccessibilityNotifyClients(AccessibleEvents.ValueChange, -1);
                 if (ValueChanged != null) ValueChanged(this, EventArgs.Empty);
             }
         }
@@ -58,6 +81,20 @@ namespace ScreenDimmer
             minimum = min;
             val = Math.Max(minimum, Math.Min(maximum, value));
             Invalidate();
+        }
+
+        protected override AccessibleObject CreateAccessibilityInstance() { return new Accessible(this); }
+
+        class Accessible : ControlAccessibleObject
+        {
+            readonly Slider slider;
+            public Accessible(Slider s) : base(s) { slider = s; }
+            public override AccessibleRole Role { get { return AccessibleRole.Slider; } }
+            public override string Value
+            {
+                get { return slider.Value + "%"; }
+                set { int v; if (value != null && int.TryParse(value.TrimEnd('%'), out v)) slider.Value = v; }
+            }
         }
 
         float ThumbRadius { get { return 10f * UiScale; } }
@@ -92,20 +129,37 @@ namespace ScreenDimmer
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+            if (dragging && (e.Button & MouseButtons.Left) == 0) EndDrag();
             if (dragging) SetFromX(e.X);
+        }
+
+        // The button can be released somewhere else, for example if the panel closes during a drag.
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            base.OnMouseCaptureChanged(e);
+            if (!Capture) EndDrag();
+        }
+
+        void EndDrag()
+        {
+            dragging = false;
+            Invalidate();
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
-            dragging = false;
-            Invalidate();
+            EndDrag();
         }
 
         protected override void OnMouseWheel(MouseEventArgs e)
         {
             base.OnMouseWheel(e);
-            Value += e.Delta > 0 ? 2 : -2;
+            // Touchpads send many small movements, a normal wheel sends 120 per notch.
+            wheel += e.Delta;
+            int notches = wheel / 120;
+            wheel -= notches * 120;
+            Value += 2 * notches;
             var h = e as HandledMouseEventArgs;
             if (h != null) h.Handled = true;
         }
@@ -162,6 +216,7 @@ namespace ScreenDimmer
             float ir = r * (dragging ? 0.5f : (hover ? 0.7f : 0.6f));
             using (var b = new SolidBrush(Theme.Accent))
                 g.FillEllipse(b, tx - ir, cy - ir, 2 * ir, 2 * ir);
+            DrawFocus(g);
         }
     }
 
@@ -173,6 +228,21 @@ namespace ScreenDimmer
 
         public ToggleSwitch() { Cursor = Cursors.Hand; }
 
+        protected override AccessibleObject CreateAccessibilityInstance() { return new Accessible(this); }
+
+        class Accessible : ControlAccessibleObject
+        {
+            readonly ToggleSwitch toggle;
+            public Accessible(ToggleSwitch t) : base(t) { toggle = t; }
+            public override AccessibleRole Role { get { return AccessibleRole.CheckButton; } }
+            public override AccessibleStates State
+            {
+                get { return base.State | (toggle.Checked ? AccessibleStates.Checked : AccessibleStates.None); }
+            }
+            public override string DefaultAction { get { return toggle.Checked ? "Turn off" : "Turn on"; } }
+            public override void DoDefaultAction() { toggle.Checked = !toggle.Checked; }
+        }
+
         public bool Checked
         {
             get { return isChecked; }
@@ -181,6 +251,7 @@ namespace ScreenDimmer
                 if (value == isChecked) return;
                 isChecked = value;
                 Invalidate();
+                AccessibilityNotifyClients(AccessibleEvents.StateChange, -1);
                 if (CheckedChanged != null) CheckedChanged(this, EventArgs.Empty);
             }
         }
@@ -193,6 +264,7 @@ namespace ScreenDimmer
 
         protected override void OnClick(EventArgs e)
         {
+            if (IsOtherButton(e)) return;
             base.OnClick(e);
             Checked = !Checked;
         }
@@ -211,7 +283,8 @@ namespace ScreenDimmer
             g.SmoothingMode = SmoothingMode.AntiAlias;
 
             float w = 40f * UiScale, h = 20f * UiScale;
-            float x = 1f, y = (Height - h) / 2f, cy = Height / 2f;
+            // Room for the focus frame. Popup places the control as much further left.
+            float x = 1f + (float)Math.Round(4 * UiScale), y = (Height - h) / 2f, cy = Height / 2f;
 
             using (var path = new GraphicsPath())
             {
@@ -239,13 +312,29 @@ namespace ScreenDimmer
             int tx = (int)(x + w + 10 * UiScale);
             TextRenderer.DrawText(g, Text, Font, new Rectangle(tx, 0, Width - tx, Height), Theme.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            DrawFocus(g);
         }
     }
 
     // Flat text button that gets a background on hover.
     class FlatButton : ThemedControl
     {
-        public FlatButton() { Cursor = Cursors.Hand; }
+        public FlatButton() { Cursor = Cursors.Hand; AccessibleRole = AccessibleRole.PushButton; }
+
+        protected override AccessibleObject CreateAccessibilityInstance() { return new Accessible(this); }
+
+        class Accessible : ControlAccessibleObject
+        {
+            readonly FlatButton button;
+            public Accessible(FlatButton b) : base(b) { button = b; }
+            public override string DefaultAction { get { return "Press"; } }
+            public override void DoDefaultAction() { button.OnClick(EventArgs.Empty); }
+        }
+
+        protected override void OnClick(EventArgs e)
+        {
+            if (!IsOtherButton(e)) base.OnClick(e);
+        }
 
         protected override void OnKeyDown(KeyEventArgs e)
         {
@@ -265,6 +354,7 @@ namespace ScreenDimmer
                     g.FillPath(b, path);
             TextRenderer.DrawText(g, Text, Font, ClientRectangle, Theme.Text,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            DrawFocus(g);
         }
     }
 }

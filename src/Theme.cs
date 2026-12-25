@@ -1,6 +1,7 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Windows.Forms;
 using Microsoft.Win32;
 
 namespace ScreenDimmer
@@ -25,6 +26,16 @@ namespace ScreenDimmer
 
         public static Theme Current()
         {
+            if (SystemInformation.HighContrast)
+                return new Theme
+                {
+                    Back = SystemColors.Window, Footer = SystemColors.Window, Hover = SystemColors.Window,
+                    Text = SystemColors.WindowText, SubText = SystemColors.WindowText,
+                    Track = SystemColors.WindowText, ThumbBorder = SystemColors.WindowText,
+                    Accent = SystemColors.Highlight, KnobOn = SystemColors.HighlightText,
+                    ThumbOuter = SystemColors.Window
+                };
+
             bool dark = SystemIsDark();
             var t = new Theme { Dark = dark, Accent = ReadAccent(dark) };
             if (dark)

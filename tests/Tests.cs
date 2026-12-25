@@ -351,6 +351,71 @@ namespace ScreenDimmer
 
         static void SliderInputCases()
         {
+            Case("Mouse: a drag ends if the button was released somewhere else", delegate
+            {
+                using (var t = new TestSlider(50))
+                {
+                    t.Down(MouseButtons.Left, 111);
+                    t.Move(MouseButtons.None, 11);
+                    t.Expect("after moving without a button", 10, 1);
+                    Check("Dragging", false, t.Slider.Dragging);
+                }
+            });
+
+            Case("Mouse: small wheel movements add up to one notch", delegate
+            {
+                using (var t = new TestSlider(0))
+                {
+                    for (int i = 0; i < 3; i++) t.Wheel(30);
+                    t.Expect("before a whole notch", 0, 0);
+                    t.Wheel(30);
+                    t.Expect("after a whole notch", 2, 1);
+                    t.Wheel(-240);
+                    t.Expect("after two notches down", -2, 2);
+                }
+            });
+
+            Case("Buttons: only the left button and the keyboard press them", delegate
+            {
+                MethodInfo click = typeof(Control).GetMethod("OnClick", BindingFlags.Instance | BindingFlags.NonPublic);
+                int clicks = 0;
+                using (var button = new FlatButton())
+                using (var toggle = new ToggleSwitch())
+                {
+                    button.Click += delegate { clicks++; };
+                    foreach (Control c in new Control[] { button, toggle })
+                    {
+                        click.Invoke(c, new object[] { new MouseEventArgs(MouseButtons.Right, 1, 5, 5, 0) });
+                        click.Invoke(c, new object[] { new MouseEventArgs(MouseButtons.Middle, 1, 5, 5, 0) });
+                    }
+                    Check("Button clicks after right and middle", 0, clicks);
+                    Check("Switch after right and middle", false, toggle.Checked);
+                    foreach (Control c in new Control[] { button, toggle })
+                        click.Invoke(c, new object[] { new MouseEventArgs(MouseButtons.Left, 1, 5, 5, 0) });
+                    Check("Button clicks after left", 1, clicks);
+                    Check("Switch after left", true, toggle.Checked);
+                    foreach (Control c in new Control[] { button, toggle })
+                        click.Invoke(c, new object[] { EventArgs.Empty });
+                    Check("Button clicks after the keyboard", 2, clicks);
+                    Check("Switch after the keyboard", false, toggle.Checked);
+                }
+            });
+
+            Case("Screen readers: name the kind of control and its value", delegate
+            {
+                using (var t = new TestSlider(-30))
+                using (var toggle = new ToggleSwitch())
+                using (var button = new FlatButton())
+                {
+                    Check("Slider role", AccessibleRole.Slider, t.Slider.AccessibilityObject.Role);
+                    Check("Slider value", "-30%", t.Slider.AccessibilityObject.Value);
+                    Check("Switch role", AccessibleRole.CheckButton, toggle.AccessibilityObject.Role);
+                    toggle.AccessibilityObject.DoDefaultAction();
+                    Check("Switch checked", true, (toggle.AccessibilityObject.State & AccessibleStates.Checked) != 0);
+                    Check("Button role", AccessibleRole.PushButton, button.AccessibilityObject.Role);
+                }
+            });
+
             Case("Mouse: a click picks the value under the pointer", delegate
             {
                 int[] x = { 11, 111, 211, 0, -500, 222, 5000 };
