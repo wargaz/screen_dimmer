@@ -29,6 +29,7 @@ namespace ScreenDimmer
         Theme theme;
         Rectangle captionBright, captionRed, footer;
         DateTime lastHidden = DateTime.MinValue;
+        DateTime lastStep = DateTime.MinValue;
 
         readonly Timer fade = new Timer { Interval = 15 };
         readonly Stopwatch fadeClock = new Stopwatch();
@@ -237,6 +238,22 @@ namespace ScreenDimmer
             // which would otherwise reopen it right away.
             if ((DateTime.Now - lastHidden).TotalMilliseconds < 300) return;
             ShowAtTray();
+        }
+
+        /// <summary>Moves the brightness slider by delta percent, also while the panel is closed.</summary>
+        public void Step(int delta)
+        {
+            if (bright.Dragging) return;
+            // Asking Windows is too slow to do for every repeat while a key is held down. The
+            // presses would queue up and the brightness would keep moving after the key is released.
+            if (Math.Abs((DateTime.UtcNow - lastStep).TotalMilliseconds) > 500) Backlight.Refresh();
+            SyncBrightness();
+
+            int from = bright.Value, to = from + delta;
+            // Stop at 0, where the scale changes between the Windows brightness and the filter.
+            if ((from > 0 && to < 0) || (from < 0 && to > 0)) to = 0;
+            bright.Value = to;
+            lastStep = DateTime.UtcNow;
         }
 
         void ShowAtTray()
