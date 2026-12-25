@@ -36,6 +36,7 @@ namespace ScreenDimmer
         readonly NotifyIcon tray;
         readonly Popup popup;
         readonly HotkeyWindow hotkeys;
+        readonly Remote remote;
         readonly System.Windows.Forms.Timer reapplyTimer;
         Icon icon;
         bool restoreBacklight;
@@ -83,6 +84,7 @@ namespace ScreenDimmer
             // sleep, so PowerModeChanged never fires. The display coming back on is when the color
             // filter can get lost.
             hotkeys.DisplayOn += Reapply;
+            remote = new Remote(popup);
 
             // Windows can drop the filter after sleep, display changes or unlock, so apply it again.
             // The graphics driver may still be waking up the first time, so repeat after 1.5 and 5 s.
@@ -194,6 +196,7 @@ namespace ScreenDimmer
             SystemEvents.UserPreferenceChanged -= OnPreferenceChanged;
             reapplyTimer.Dispose();
             hotkeys.Dispose();
+            remote.Dispose();
             tray.Visible = false;
             tray.Dispose();
             popup.FinishFade();

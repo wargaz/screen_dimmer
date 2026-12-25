@@ -256,6 +256,13 @@ namespace ScreenDimmer
             lastStep = DateTime.UtcNow;
         }
 
+        /// <summary>Moves the red slider by delta percent, also while the panel is closed.</summary>
+        public void StepRed(int delta)
+        {
+            if (red.Dragging) return;
+            red.Value += delta;
+        }
+
         void ShowAtTray()
         {
             ApplyTheme();

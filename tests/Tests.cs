@@ -32,6 +32,7 @@ namespace ScreenDimmer
             BacklightCases();
             SliderCases();
             SliderInputCases();
+            RemoteCases();
 
             Console.WriteLine(failures == 0 ? "All passed" : failures + " failed");
             return failures;
@@ -76,6 +77,36 @@ namespace ScreenDimmer
         {
             Backlight.Current = Math.Max(0, value);
             Brightness.Set(value);
+        }
+
+        // ---- Remote ----
+
+        static void RemoteCases()
+        {
+            Case("Remote: commands and steps are read, also negative ones", delegate
+            {
+                foreach (int step in new[] { -50, -5, 0, 5, 50 })
+                {
+                    int command, read;
+                    Remote.Unpack(1 | (long)(ushort)(short)step << 16, out command, out read);
+                    Check("command", 1, command);
+                    Check("step", step, read);
+                }
+            });
+            Case("Remote: a huge step is limited", delegate
+            {
+                int command, step;
+                Remote.Unpack(2 | 30000L << 16, out command, out step);
+                Check("step", 50, step);
+            });
+            Case("Remote: the answer holds all three values", delegate
+            {
+                int p = Remote.Pack(-80, -35, 100);
+                Check("brightness", -35, (p & 0xFF) - 100);
+                Check("minimum", -80, (p >> 8 & 0xFF) - 100);
+                Check("red", 100, p >> 16 & 0xFF);
+                Check("brightest", 100, (Remote.Pack(20, 100, 0) & 0xFF) - 100);
+            });
         }
 
         // ---- Brightness ----
