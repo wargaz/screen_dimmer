@@ -62,7 +62,8 @@ namespace ScreenDimmer
         public static void Restore()
         {
             if (!changed) return;
-            Set(original);
+            // Leave it alone if the user picked another setting in the meantime.
+            if (Current() == NoVisibleTrail) Set(original);
             changed = false;
         }
     }

@@ -40,17 +40,20 @@ namespace ScreenDimmer
 
             using (var g = CreateGraphics()) s = g.DpiX / 96f;
 
-            bright = new Slider { UiScale = s };
+            bright = new Slider { UiScale = s, AccessibleName = "Brightness" };
             SyncBrightness();
-            red = new Slider { UiScale = s };
+            red = new Slider { UiScale = s, AccessibleName = "Red tint" };
             red.Value = Settings.Red;
             bright.ValueChanged += (o, e) => { Brightness.Set(bright.Value); OnSliderChanged(o, e); };
             red.ValueChanged += OnSliderChanged;
             Backlight.Changed += OnBacklightChanged;
 
             autostart = new ToggleSwitch { UiScale = s, Text = "Start with Windows" };
-            autostart.SetSilently(Autostart.IsEnabled());
-            autostart.CheckedChanged += (o, e) => Autostart.Set(autostart.Checked);
+            autostart.CheckedChanged += (o, e) =>
+            {
+                Autostart.Set(autostart.Checked);
+                autostart.SetSilently(Autostart.IsEnabled());
+            };
 
             reset = new FlatButton { UiScale = s, Text = "Reset" };
             reset.Click += (o, e) => ResetValues();
@@ -160,11 +163,19 @@ namespace ScreenDimmer
             if (ValuesChanged != null) ValuesChanged(this, EventArgs.Empty);
         }
 
+        // The way out of a screen that is too dark to read, so it does not trust any state: the filter
+        // goes first, and the brightness is sent to Windows even if it seems to be right already.
         public void ResetValues()
         {
-            bright.Value = Brightness.ResetValue;
-            red.Value = 0;
-            Settings.Save();
+            Settings.Brightness = 100;
+            ColorFilter.Apply(1.0, 0.0);
+            Backlight.Refresh();
+            int level = Brightness.ResetValue;
+            Brightness.Set(level);
+            if (Backlight.Supported) Backlight.Set(level);
+            red.SetSilently(0, 0);
+            SyncBrightness();
+            OnSliderChanged(this, EventArgs.Empty);
         }
 
         public void Toggle()
@@ -182,7 +193,10 @@ namespace ScreenDimmer
             autostart.SetSilently(Autostart.IsEnabled());
             Backlight.Refresh();
             SyncBrightness();
-            Rectangle wa = Screen.FromPoint(Cursor.Position).WorkingArea;
+            Screen screen = Screen.FromPoint(Cursor.Position);
+            Rectangle wa = screen.WorkingArea;
+            // An auto-hidden taskbar takes no room, so leave space for it or the panel covers the icon.
+            if (wa.Bottom >= screen.Bounds.Bottom - S(4)) wa.Height -= S(48);
             Location = new Point(wa.Right - Width - S(12), wa.Bottom - Height - S(12));
             Show();
             Activate();

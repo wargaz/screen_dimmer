@@ -26,6 +26,7 @@ namespace ScreenDimmer
         static bool initialized;
         static double lastBrightness = 1.0;
         static double lastRed = 0.0;
+        static bool active;
 
         static bool EnsureInitialized()
         {
@@ -39,6 +40,9 @@ namespace ScreenDimmer
         {
             lastBrightness = Clamp01(brightness);
             lastRed = Clamp01(red);
+            bool wanted = lastBrightness < 1.0 || lastRed > 0.0;
+            // Without a filter of our own, stay away from the setting: other tools use it too.
+            if (!wanted && !active) return true;
             if (!EnsureInitialized()) return false;
 
             // Blue fades out linearly, green more slowly. Values in between give a warm
@@ -53,7 +57,8 @@ namespace ScreenDimmer
             effect.transform[18] = 1f;
             effect.transform[24] = 1f;
             bool ok = MagSetFullscreenColorEffect(ref effect);
-            Pointer.Update(lastBrightness < 1.0 || lastRed > 0.0);
+            if (ok) active = wanted;
+            Pointer.Update(wanted);
             return ok;
         }
 

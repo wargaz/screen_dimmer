@@ -32,13 +32,14 @@ namespace ScreenDimmer
         readonly System.Windows.Forms.Timer reapplyTimer;
         Icon icon;
         bool restoreBacklight;
+        bool away; // another user is at the screen
         PowerLineStatus powerLine = SystemInformation.PowerStatus.PowerLineStatus;
 
         public TrayApp()
         {
             bool firstRun = Settings.Load();
-            // First run: turn autostart on. Otherwise: update the path in case the exe was moved.
-            Autostart.SyncOnStartup(firstRun);
+            // First of all, so the screen is not bright any longer than needed at sign-in.
+            bool filterOk = ColorFilter.Apply(Settings.Brightness / 100.0, Settings.Red / 100.0);
             if (firstRun) Settings.Save();
             Backlight.Refresh();
 
@@ -62,15 +63,15 @@ namespace ScreenDimmer
             UpdateTooltip();
             tray.Visible = true;
 
-            if (!ColorFilter.Apply(Settings.Brightness / 100.0, Settings.Red / 100.0))
+            if (!filterOk)
                 tray.ShowBalloonTip(5000, "ScreenDimmer",
                     "Could not turn on the color filter. Is Windows Magnifier running?", ToolTipIcon.Warning);
 
             hotkeys = new HotkeyWindow();
             hotkeys.Pressed += () => popup.ResetValues();
             // Closing the lid often only turns the display off (modern standby) without a real
-            // sleep, so PowerModeChanged never fires. The display coming back on is the moment the
-            // driver resets its gamma ramp and colors.
+            // sleep, so PowerModeChanged never fires. The display coming back on is when the color
+            // filter can get lost.
             hotkeys.DisplayOn += Reapply;
 
             // Windows can drop the filter after sleep, display changes or unlock, so apply it again.
@@ -79,7 +80,11 @@ namespace ScreenDimmer
             reapplyTimer.Tick += (o, e) =>
             {
                 ColorFilter.Reapply();
-                if (restoreBacklight) Brightness.RestoreBacklight();
+                // A laptop lid may have been opened, or Windows was not ready to answer at sign-in.
+                bool appeared = !Backlight.Supported;
+                Backlight.Refresh();
+                appeared = appeared && Backlight.Supported;
+                if ((restoreBacklight || appeared) && !away) Brightness.RestoreBacklight();
                 if (reapplyTimer.Interval == 1500) { reapplyTimer.Interval = 3500; return; }
                 reapplyTimer.Stop();
                 restoreBacklight = false;
@@ -93,6 +98,10 @@ namespace ScreenDimmer
             Brightness.RestoreBacklight();
             restoreBacklight = true;
             reapplyTimer.Start();
+
+            // First run: turn autostart on. Otherwise: update the path in case the exe was moved.
+            // Last, since it starts another program and waits for it.
+            Autostart.SyncOnStartup(firstRun);
         }
 
         void Reapply()
@@ -117,6 +126,8 @@ namespace ScreenDimmer
 
         void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
         {
+            if (e.Reason == SessionSwitchReason.ConsoleDisconnect) away = true;
+            if (e.Reason == SessionSwitchReason.ConsoleConnect) { away = false; restoreBacklight = true; }
             if (e.Reason == SessionSwitchReason.SessionUnlock || e.Reason == SessionSwitchReason.ConsoleConnect) Reapply();
         }
 

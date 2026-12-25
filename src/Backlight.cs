@@ -15,33 +15,46 @@ namespace ScreenDimmer
         static int pending = -1;
         static bool busy;
         static int lastSet = Environment.TickCount - EchoMs;
+        static System.Windows.Forms.Timer recheck;
 
         /// <summary>0..100, or -1 if no screen lets Windows control its brightness.</summary>
         public static int Current = -1;
         public static bool Supported { get { return Current >= 0; } }
 
-        /// <summary>Raised on the UI thread when something other than this app changed the brightness.</summary>
+        /// <summary>Raised on the UI thread when something other than this app changed the brightness, or when
+        /// a screen that Windows can control appeared or disappeared.</summary>
         public static event Action Changed;
 
         /// <summary>Asks Windows for the current value.</summary>
         public static void Refresh()
         {
             if (RecentlySet()) return;
-            Current = Read();
+            int value;
+            if (!TryRead(out value) || value == Current) return;
+            Current = value;
+            if (Changed != null) Changed();
         }
 
-        static int Read()
+        // Returns false if the question itself failed, so that one failed call does not look like the
+        // screen has disappeared. The value is -1 when there is no screen to control.
+        static bool TryRead(out int value)
         {
+            value = -1;
             try
             {
                 using (var search = new ManagementObjectSearcher(@"root\wmi",
                     "SELECT CurrentBrightness FROM WmiMonitorBrightness WHERE Active = TRUE"))
                 using (var found = search.Get())
                     foreach (ManagementObject o in found)
-                        using (o) return Convert.ToInt32(o["CurrentBrightness"]);
+                        using (o)
+                        {
+                            value = Convert.ToInt32(o["CurrentBrightness"]);
+                            return true;
+                        }
+                return true;
             }
-            catch { }
-            return -1;
+            catch (ManagementException e) { return e.ErrorCode == ManagementStatus.NotSupported; }
+            catch { return false; }
         }
 
         /// <summary>
@@ -99,7 +112,7 @@ namespace ScreenDimmer
 
         static bool RecentlySet()
         {
-            lock (gate) return busy || pending >= 0 || unchecked(Environment.TickCount - lastSet) < EchoMs;
+            lock (gate) return busy || pending >= 0 || unchecked((uint)(Environment.TickCount - lastSet)) < (uint)EchoMs;
         }
 
         /// <summary>Called on the UI thread when Windows reports a new brightness.</summary>
@@ -107,9 +120,27 @@ namespace ScreenDimmer
         {
             // Our own changes are reported back too, some of them late. Following those would make
             // the slider jump while it is dragged.
-            if (percent < 0 || percent > 100 || !Supported || percent == Current || RecentlySet()) return;
+            if (percent < 0 || percent > 100 || !Supported || percent == Current) return;
+            if (RecentlySet()) { RecheckLater(); return; }
             Current = percent;
             if (Changed != null) Changed();
+        }
+
+        // A report ignored as an echo can also be a press on the Fn keys right after a drag, so ask
+        // Windows for the real value once things have settled.
+        static void RecheckLater()
+        {
+            if (recheck == null)
+            {
+                recheck = new System.Windows.Forms.Timer { Interval = EchoMs + 100 };
+                recheck.Tick += (o, e) =>
+                {
+                    if (RecentlySet()) return;
+                    recheck.Stop();
+                    Refresh();
+                };
+            }
+            recheck.Start();
         }
     }
 
@@ -148,6 +179,7 @@ namespace ScreenDimmer
         /// <summary>Stores the filter part and sends the rest to Windows. Does not apply the filter.</summary>
         public static void Set(int value)
         {
+            value = Math.Max(Minimum, Math.Min(100, value));
             if (!Backlight.Supported) { Settings.Brightness = value; return; }
             Settings.Brightness = value < 0 ? 100 + value : 100;
             Settings.BacklightAtZero = value < 0;

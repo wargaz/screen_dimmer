@@ -108,14 +108,17 @@ namespace ScreenDimmer
 
         public static void Set(bool on)
         {
+            if (on)
+            {
+                enabled = CreateTask();
+                if (enabled.Value) RemoveLegacyRun();
+                return;
+            }
             RemoveLegacyRun();
             string output;
-            if (on) enabled = CreateTask();
-            else
-            {
-                RunSchtasks("/Delete /TN \"" + TaskName + "\" /F", out output);
-                enabled = false;
-            }
+            // If it could not be removed, look up what is really there the next time someone asks.
+            if (RunSchtasks("/Delete /TN \"" + TaskName + "\" /F", out output) == 0) enabled = false;
+            else enabled = null;
         }
 
         static bool CreateTask()
@@ -168,7 +171,7 @@ namespace ScreenDimmer
             output = "";
             try
             {
-                var psi = new ProcessStartInfo("schtasks.exe", args)
+                var psi = new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "schtasks.exe"), args)
                 {
                     UseShellExecute = false,
                     CreateNoWindow = true,
@@ -177,9 +180,10 @@ namespace ScreenDimmer
                 };
                 using (var p = Process.Start(psi))
                 {
-                    output = p.StandardOutput.ReadToEnd();
-                    p.StandardError.ReadToEnd();
-                    p.WaitForExit(10000);
+                    var stdout = p.StandardOutput.ReadToEndAsync();
+                    p.StandardError.ReadToEndAsync();
+                    if (!p.WaitForExit(10000)) { p.Kill(); return -1; }
+                    output = stdout.Result;
                     return p.ExitCode;
                 }
             }
