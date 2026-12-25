@@ -18,6 +18,7 @@ It uses the Windows Magnification API (`MagSetFullscreenColorEffect`), which app
 - Tray icon, left click opens the panel, right click opens a menu
 - Starts with Windows (can be turned off in the panel)
 - **Ctrl+Alt+End** resets the screen if it gets too dark: no filter, and Windows brightness at 50% or more
+- **Ctrl+Alt+PageDown** and **Ctrl+Alt+PageUp** make the screen darker or brighter in steps of 5, also below 0%. Hold to repeat
 - Remembers the settings and reapplies them after sleep, unlock and display changes
 - Follows the Windows light/dark theme and accent color
 

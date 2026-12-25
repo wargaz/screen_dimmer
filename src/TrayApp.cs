@@ -26,6 +26,8 @@ namespace ScreenDimmer
 
     class TrayApp : ApplicationContext
     {
+        const int BrightnessStep = 5;
+
         readonly NotifyIcon tray;
         readonly Popup popup;
         readonly HotkeyWindow hotkeys;
@@ -47,7 +49,6 @@ namespace ScreenDimmer
             popup.ValuesChanged += (o, e) => UpdateTooltip();
 
             var resetItem = new ToolStripMenuItem("Reset", null, (o, e) => popup.ResetValues());
-            resetItem.ShortcutKeyDisplayString = "Ctrl+Alt+End";
             var autoItem = new ToolStripMenuItem("Start with Windows");
             autoItem.Click += (o, e) => Autostart.Set(!Autostart.IsEnabled());
             var menu = new ContextMenuStrip();
@@ -69,6 +70,9 @@ namespace ScreenDimmer
 
             hotkeys = new HotkeyWindow();
             hotkeys.Pressed += () => popup.ResetValues();
+            hotkeys.Darker += () => popup.Step(-BrightnessStep);
+            hotkeys.Brighter += () => popup.Step(BrightnessStep);
+            if (hotkeys.ResetRegistered) resetItem.ShortcutKeyDisplayString = "Ctrl+Alt+End";
             // Closing the lid often only turns the display off (modern standby) without a real
             // sleep, so PowerModeChanged never fires. The display coming back on is when the color
             // filter can get lost.
@@ -192,7 +196,8 @@ namespace ScreenDimmer
         }
     }
 
-    // Global hotkey Ctrl+Alt+End that resets the screen if it has been dimmed too much.
+    // Global hotkeys: Ctrl+Alt+End resets the screen if it has been dimmed too much, and
+    // Ctrl+Alt+PageDown/PageUp make it darker or brighter.
     class HotkeyWindow : NativeWindow, IDisposable
     {
         [DllImport("user32.dll")]
@@ -225,22 +230,37 @@ namespace ScreenDimmer
 
         const int WM_HOTKEY = 0x0312;
         const uint MOD_ALT = 0x1, MOD_CONTROL = 0x2, MOD_NOREPEAT = 0x4000;
-        const int Id = 1;
+        const int Id = 1, DarkerId = 2, BrighterId = 3;
+
+        /// <summary>false if another program already uses Ctrl+Alt+End.</summary>
+        public readonly bool ResetRegistered;
 
         public event Action Pressed;
+        public event Action Darker;
+        public event Action Brighter;
         public event Action DisplayOn;
 
         public HotkeyWindow()
         {
             CreateHandle(new CreateParams());
-            RegisterHotKey(Handle, Id, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (uint)Keys.End);
+            ResetRegistered = RegisterHotKey(Handle, Id, MOD_CONTROL | MOD_ALT | MOD_NOREPEAT, (uint)Keys.End);
+            // Each key is registered on its own, so one that is taken does not affect the others.
+            // These two repeat while they are held down.
+            RegisterHotKey(Handle, DarkerId, MOD_CONTROL | MOD_ALT, (uint)Keys.PageDown);
+            RegisterHotKey(Handle, BrighterId, MOD_CONTROL | MOD_ALT, (uint)Keys.PageUp);
             powerNotify = RegisterPowerSettingNotification(Handle, ref DisplayState, 0);
             brightnessNotify = RegisterPowerSettingNotification(Handle, ref MonitorBrightness, 0);
         }
 
         protected override void WndProc(ref Message m)
         {
-            if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == Id && Pressed != null) Pressed();
+            if (m.Msg == WM_HOTKEY)
+            {
+                int id = m.WParam.ToInt32();
+                if (id == Id && Pressed != null) Pressed();
+                if (id == DarkerId && Darker != null) Darker();
+                if (id == BrighterId && Brighter != null) Brighter();
+            }
             if (m.Msg == WM_POWERBROADCAST && m.WParam.ToInt32() == PBT_POWERSETTINGCHANGE && m.LParam != IntPtr.Zero)
             {
                 var setting = (POWERBROADCAST_SETTING)Marshal.PtrToStructure(m.LParam, typeof(POWERBROADCAST_SETTING));
@@ -261,6 +281,8 @@ namespace ScreenDimmer
         public void Dispose()
         {
             UnregisterHotKey(Handle, Id);
+            UnregisterHotKey(Handle, DarkerId);
+            UnregisterHotKey(Handle, BrighterId);
             if (powerNotify != IntPtr.Zero) UnregisterPowerSettingNotification(powerNotify);
             if (brightnessNotify != IntPtr.Zero) UnregisterPowerSettingNotification(brightnessNotify);
             DestroyHandle();
