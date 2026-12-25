@@ -42,7 +42,7 @@ namespace ScreenDimmer
             lastRed = Clamp01(red);
             bool wanted = lastBrightness < 1.0 || lastRed > 0.0;
             // Without a filter of our own, stay away from the setting: other tools use it too.
-            if (!wanted && !active) return true;
+            if (!wanted && !active) { Pointer.Restore(); return true; }
             if (!EnsureInitialized()) return false;
 
             // Blue fades out linearly, green more slowly. Values in between give a warm

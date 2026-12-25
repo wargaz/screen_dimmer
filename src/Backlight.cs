@@ -21,6 +21,9 @@ namespace ScreenDimmer
         public static int Current = -1;
         public static bool Supported { get { return Current >= 0; } }
 
+        /// <summary>The brightness when the screen was last lost, or -1 if there has been none.</summary>
+        public static int LostAt = -1;
+
         /// <summary>Raised on the UI thread when something other than this app changed the brightness, or when
         /// a screen that Windows can control appeared or disappeared.</summary>
         public static event Action Changed;
@@ -31,6 +34,7 @@ namespace ScreenDimmer
             if (RecentlySet()) return;
             int value;
             if (!TryRead(out value) || value == Current) return;
+            if (value < 0) LostAt = Current;
             Current = value;
             if (Changed != null) Changed();
         }

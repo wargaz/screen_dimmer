@@ -83,7 +83,8 @@ namespace ScreenDimmer
                 // A laptop lid may have been opened, or Windows was not ready to answer at sign-in.
                 bool appeared = !Backlight.Supported;
                 Backlight.Refresh();
-                appeared = appeared && Backlight.Supported;
+                // Above 0 means it was raised with the Fn keys, so leave it.
+                appeared = appeared && Backlight.Supported && Backlight.LostAt <= 0;
                 if ((restoreBacklight || appeared) && !away) Brightness.RestoreBacklight();
                 if (reapplyTimer.Interval == 1500) { reapplyTimer.Interval = 3500; return; }
                 reapplyTimer.Stop();
