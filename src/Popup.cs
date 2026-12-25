@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Drawing;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
@@ -17,6 +18,10 @@ namespace ScreenDimmer
         const int DWMWA_WINDOW_CORNER_PREFERENCE = 33;
         const int DWMWCP_ROUND = 2;
 
+        // A reset brightens over this time, so that it does not blind. It skips the first bit, so that
+        // something happens right away when the screen is too dark to read.
+        const int FadeMs = 600, FadeHeadStartMs = 60;
+
         readonly Slider bright, red;
         readonly ToggleSwitch autostart;
         readonly FlatButton reset;
@@ -24,6 +29,11 @@ namespace ScreenDimmer
         Theme theme;
         Rectangle captionBright, captionRed, footer;
         DateTime lastHidden = DateTime.MinValue;
+
+        readonly Timer fade = new Timer { Interval = 15 };
+        readonly Stopwatch fadeClock = new Stopwatch();
+        double filterFrom, redFrom;
+        int backlightFrom, backlightTo;
 
         public event EventHandler ValuesChanged;
 
@@ -47,6 +57,7 @@ namespace ScreenDimmer
             bright.ValueChanged += (o, e) => { Brightness.Set(bright.Value); OnSliderChanged(o, e); };
             red.ValueChanged += OnSliderChanged;
             Backlight.Changed += OnBacklightChanged;
+            fade.Tick += (o, e) => StepFade();
 
             autostart = new ToggleSwitch { UiScale = s, Text = "Start with Windows" };
             autostart.CheckedChanged += (o, e) =>
@@ -139,6 +150,7 @@ namespace ScreenDimmer
 
         void OnSliderChanged(object sender, EventArgs e)
         {
+            fade.Stop(); // the user wins over a reset that is still fading
             Settings.Red = red.Value;
             // Save right away, so nothing is lost if the app is killed while the panel is open.
             Settings.Save();
@@ -164,18 +176,58 @@ namespace ScreenDimmer
         }
 
         // The way out of a screen that is too dark to read, so it does not trust any state: the filter
-        // goes first, and the brightness is sent to Windows even if it seems to be right already.
+        // goes first, and the brightness is sent to Windows even if it seems to be right already. The
+        // new values are saved at once, only the picture takes a moment to get there.
         public void ResetValues()
         {
+            if (fade.Enabled) return;
+            filterFrom = Settings.Brightness / 100.0;
+            redFrom = Settings.Red / 100.0;
+            fadeClock.Restart();
+            FadeFilter(FadeProgress());
+
             Settings.Brightness = 100;
-            ColorFilter.Apply(1.0, 0.0);
-            Backlight.Refresh();
-            int level = Brightness.ResetValue;
-            Brightness.Set(level);
-            if (Backlight.Supported) Backlight.Set(level);
+            Settings.Red = 0;
+            Settings.BacklightAtZero = false;
+            Settings.Save();
             red.SetSilently(0, 0);
+            Invalidate(captionRed);
+
+            Backlight.Refresh();
+            backlightFrom = Backlight.Current;
+            backlightTo = Brightness.ResetValue;
+            fade.Start();
+            StepFade();
+        }
+
+        // Goes by the clock, so a slow computer takes fewer steps instead of more time.
+        double FadeProgress()
+        {
+            return Math.Min(1.0, (FadeHeadStartMs + fadeClock.ElapsedMilliseconds) / (double)FadeMs);
+        }
+
+        void FadeFilter(double t)
+        {
+            ColorFilter.Apply(filterFrom + (1.0 - filterFrom) * t, redFrom * (1.0 - t));
+        }
+
+        void StepFade()
+        {
+            double t = FadeProgress();
+            FadeFilter(t);
+            if (backlightFrom >= 0) // there was a screen to control when the fade began
+                Backlight.Set(backlightFrom + (int)Math.Round((backlightTo - backlightFrom) * t));
             SyncBrightness();
-            OnSliderChanged(this, EventArgs.Empty);
+            if (ValuesChanged != null) ValuesChanged(this, EventArgs.Empty);
+            if (t >= 1.0) fade.Stop();
+        }
+
+        /// <summary>Called when the app exits, which can be in the middle of a fade.</summary>
+        public void FinishFade()
+        {
+            if (!fade.Enabled) return;
+            fade.Stop();
+            if (backlightFrom >= 0) Backlight.Set(backlightTo);
         }
 
         public void Toggle()

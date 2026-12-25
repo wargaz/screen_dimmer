@@ -192,6 +192,7 @@ namespace ScreenDimmer
             hotkeys.Dispose();
             tray.Visible = false;
             tray.Dispose();
+            popup.FinishFade();
             Settings.Save();
             ColorFilter.Shutdown();
             popup.Dispose();
